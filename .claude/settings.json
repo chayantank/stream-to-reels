@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run .claude/skills/reels/scripts/run.py *)",
+      "Bash(uv run --upgrade-package yt-dlp .claude/skills/reels/scripts/run.py *)",
+      "PowerShell(uv run --with faster-whisper==1.2.1 .claude/skills/reels/scripts/run.py *)",
+      "Bash(uv run --with faster-whisper==1.2.1 .claude/skills/reels/scripts/run.py *)",
+      "PowerShell(uv run .claude/skills/reels/scripts/run.py *)",
+      "PowerShell(uv run --upgrade-package yt-dlp .claude/skills/reels/scripts/run.py *)",
+      "Edit(./RESULTS/**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./.secrets/**)"
+    ]
+  }
+}
