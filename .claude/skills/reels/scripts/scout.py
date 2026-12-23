@@ -82,7 +82,9 @@ def ask_youtube(*args, show: bool = False) -> str:
             elif m[1] != "NA":  # NA = the small caption file
                 name = "sound" if m[1] == "none" else "video"
                 if float(m[2]):
-                    bars.setdefault(name, Progress(name, 100)).show(float(m[2]) / 100)
+                    if name not in bars:  # setdefault would build (and print) a new bar on every line
+                        bars[name] = Progress(name, 100)
+                    bars[name].show(float(m[2]) / 100)
         failed = p.wait()
         err.seek(0)
         stderr = err.read()

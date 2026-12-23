@@ -11,7 +11,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from reels import render_plan
+from reels import render_plan, review_sheet
 from scout import ROOT, look, prep
 from speech import load
 
@@ -60,6 +60,8 @@ def main() -> None:
     s.add_argument("--after", type=float, default=48)
     s.add_argument("--out", required=True, type=Path)
     s.add_argument("--big", action="store_true", help="4 big frames a row instead of 10 small ones")
+    s = sub.add_parser("frames", help="frames of a finished reel, for a review")
+    s.add_argument("reel", type=Path)
     s = sub.add_parser("reels", help="render the reels in a plan.json and check them")
     s.add_argument("--plan", required=True, type=Path)
     s.add_argument("--only", nargs="+", default=[], help="clip ids to render")
@@ -78,6 +80,8 @@ def main() -> None:
             result = after_prep(prep(a.source, a.voice))
         elif a.cmd == "look":
             result = str(look(a.src, a.at, in_results(a.out), a.before, a.after, a.big))
+        elif a.cmd == "frames":
+            result = "\n".join(review_sheet(in_results(a.reel)))
         else:
             result = "\n".join(render_plan(in_results(a.plan), a.only, a.missing))
     except KeyboardInterrupt:

@@ -73,8 +73,8 @@ def map_words(words: list, segments: list) -> list[tuple[str, float, float]]:
     return out
 
 
-LEADS = {"the", "a", "an", "of", "to", "in", "on", "at", "my", "your", "and", "is", "for", "with"}  # belong to the word after them
-HELPERS = {"diya", "di", "diye", "gaya", "gayi", "gaye", "liya", "li", "raha", "rahi", "rahe", "hai", "hain", "tha", "thi", "hoon", "ka", "ki", "ke", "ko", "mein", "se", "pe"}  # belong to the word before
+LEADS = {"the", "a", "an", "of", "to", "in", "on", "at", "my", "your", "and", "is", "for", "with", "i"}  # belong to the word after them
+HELPERS = {"diya", "di", "diye", "gaya", "gayi", "gaye", "liya", "li", "raha", "rahi", "rahe", "hai", "hain", "tha", "thi", "hoon", "ka", "ki", "ke", "ko", "mein", "se", "pe", "hi"}  # belong to the word before
 
 
 def chunk(words: list, longest: int = 20, most: int = 4, gap: float = 0.6, cuts: list = ()) -> list[list]:
@@ -103,7 +103,7 @@ def chunk(words: list, longest: int = 20, most: int = 4, gap: float = 0.6, cuts:
             for a in range(max(0, b - most), b):
                 n = size(ph[a:b])
                 cost = best[a][0] + max(longest - n, 0) ** 2 + (1e6 if n > longest + 2 else 0)
-                cost += 150 * (b < len(ph) and (ph[b - 1][0].lower() in LEADS or re.sub(r"\W", "", ph[b][0].lower()) in HELPERS - LEADS)) + 150 * (b - a == 1 < len(ph))
+                cost += 400 * (b < len(ph) and (ph[b - 1][0].lower() in LEADS or re.sub(r"\W", "", ph[b][0].lower()) in HELPERS - LEADS)) + 150 * (b - a == 1 < len(ph))
                 if cost < best[b][0]:
                     best[b] = (cost, [*best[a][1], ph[a:b]])
         out += best[-1][1]
@@ -112,7 +112,7 @@ def chunk(words: list, longest: int = 20, most: int = 4, gap: float = 0.6, cuts:
         ch, nxt = out[i], out[i + 1] if i + 1 < len(out) else None
         shown = (nxt[0][1] if nxt and not apart(ch[-1], nxt[0]) else ch[-1][2] + 0.35) - ch[0][1]
         if shown < 0.7 or (len(ch) == 1 and len(ch[0][0]) < 4):
-            new = i and re.search(r"[.?!]$", out[i - 1][-1][0])  # a new sentence rather joins what follows
+            new = i and re.search(r"[.?!,]$", out[i - 1][-1][0])  # a new sentence or phrase rather joins what follows
             for a, b in ((i, i + 1), (i - 1, i)) if new else ((i - 1, i), (i, i + 1)):
                 if a >= 0 and b < len(out) and not apart(out[a][-1], out[b][0]) and size([*out[a], *out[b]]) <= longest + 6:
                     out[a:b + 1] = [[*out[a], *out[b]]]
@@ -147,7 +147,11 @@ def ass_text(words: list, hook: str, notes: list = (), hook_s: float = 3.0, cuts
         shown = ch[0][1]
         for i in range(len(ch)):
             a, end = shown, ch[i + 1][1] if i + 1 < len(ch) else stop
-            if end - a < 0.12 and i + 1 < len(ch) or end <= a:  # a shorter highlight only flickers
+            if end - a < 0.12 and i + 1 < len(ch):  # a lone short word ("a", "main") lights up a little longer than it is said
+                if a < ch[i][1] - 0.01 or ch[i + 1][2] - a < 0.24:  # in a run of quick words it would only flicker: they light as one
+                    continue
+                end = a + 0.12
+            if end <= a:
                 continue
             shown = end
             text = " ".join(f"{YELLOW}{w}{{\\r}}" if j == i else w for j, (w, _, _) in enumerate(ch))
@@ -188,6 +192,22 @@ def gamma_for(src: Path, segments: list) -> float:
                    for s, e in segments)
     x = np.frombuffer(raw, np.uint8) / 255
     return next((g for g in (1.0, 1.1, 1.2, 1.3, 1.4, 1.5) if len(x) and (x ** (1 / g)).mean() * 255 >= 100), 1.6)
+
+
+def dark_edges(src: Path, segments: list, edge: float = 0.5, rate: int = 30) -> list[list]:
+    # Output: the segments without the black frames of a fade that lands on a cut (the game fades out, the next shot is bright).
+    def light(a: float) -> np.ndarray:
+        raw = ffmpeg("-ss", f"{a:.3f}", "-t", f"{edge:.3f}", "-i", src, "-an", "-vf", f"fps={rate},scale=32:18,format=gray", "-f", "rawvideo", "-").stdout
+        return np.frombuffer(raw, np.uint8)[:len(raw) // 576 * 576].reshape(-1, 576).mean(1)
+    out = []
+    for s, e in segments:
+        try:
+            dark = light(s) < 8, light(max(s, e - edge))[::-1] < 8  # night scenes stay far above this
+        except RuntimeError:  # an unreadable source fails at the render with its own message
+            return segments
+        n, m = (int(np.argmin(d)) if not d.all() else len(d) for d in dark)
+        out.append([round(s + n / rate, 3), round(e - m / rate, 3)] if e - s - (n + m) / rate > 1 else [s, e])
+    return out
 
 
 def bars(src: Path, segments: list, rate: int = 5) -> list[list]:
@@ -492,6 +512,9 @@ def render_plan(path: Path, only: list[str] = (), missing: bool = False) -> list
             c["segments"] = speech.whole_phrases(c["segments"], voices)
             if c.get("teaser"):
                 c["teaser"] = speech.whole_phrases([c["teaser"]], voices, reach=1.0)[0]
+            c["segments"] = dark_edges(src, c["segments"])
+            if c.get("teaser"):
+                c["teaser"] = dark_edges(src, [c["teaser"]])[0]
             why = check(c) or (f"a segment ends after the stream does ({end:.0f}s)" if max(e for _, e in all_segments(c)) > end else "")
         if why:
             lines.append(f"{c.get('id')} FAILED: {why}")
@@ -584,6 +607,36 @@ def after_frames(src: Path, end: float, w: int, h: int, frames: int = 10, step: 
         tiles.append(np.frombuffer(raw or bytes(w // frames * h * 3), np.uint8).reshape(h, w // frames, 3))
     strip = np.concatenate(tiles, 1)
     return np.pad(strip, ((0, 0), (0, w - strip.shape[1]), (0, 0)))
+
+
+def review_sheet(reel: Path, w: int = 180, h: int = 320) -> list[str]:
+    # Input: a finished reel next to its plan.json. Output: R/frames-<id>.jpg, rows of 10 frames (twice a second in the first 3 s
+    # and the last 4 s, else once), each stamped "reel second / stream second", and which stream seconds each part of the reel shows.
+    if not reel.is_file():
+        raise RuntimeError(f"{reel} does not exist\nNEXT: check the file name in the folder and run again.")
+    clip = next((c for c in json.loads((reel.parent / "plan.json").read_text(encoding="utf-8"))["clips"] if c["id"] == reel.stem), None)
+    if clip is None:
+        raise RuntimeError(f"{reel.stem} is not in plan.json\nNEXT: use one of the reels named in plan.json.")
+    length, parts, at = seconds(reel), [], 0.0
+    for a, b in all_segments(clip):
+        parts.append((at, a, b))
+        at += b - a
+    edge = lambda t: np.arange(t[0], t[1], 0.5)  # noqa: E731
+    times = sorted({round(float(t), 1) for t in [*edge((0, min(3, length))), *np.arange(3, length - 4, 1.0), *edge((max(length - 4, 0), length - 0.1))]})
+    tiles = []
+    for t in times:
+        where = next((a + t - r for r, a, b in reversed(parts) if t >= r), None)
+        label = f"{t:.1f} / {where:.0f}" if where is not None else f"{t:.1f}"
+        raw = ffmpeg("-ss", f"{t:.2f}", "-i", reel, "-frames:v", "1", "-vf",
+                     f"scale={w}:{h},drawtext=text='{label}':fontsize=20:fontcolor=yellow:box=1:boxcolor=black@0.7:x=2:y={h - 26}",
+                     "-f", "rawvideo", "-pix_fmt", "rgb24", "-").stdout
+        tiles.append(np.frombuffer(raw or bytes(w * h * 3), np.uint8).reshape(h, w, 3))
+    tiles += [np.zeros((h, w, 3), np.uint8)] * (-len(tiles) % 10)
+    grid = np.concatenate([np.concatenate(tiles[i:i + 10], 1) for i in range(0, len(tiles), 10)])
+    out = reel.parent / f"frames-{reel.stem}.jpg"
+    ffmpeg("-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{10 * w}x{len(grid)}", "-i", "-", "-q:v", "3", out, input=grid.tobytes())
+    return [f"{reel.name} {length:.1f}s; reel second -> stream seconds: " + ", ".join(f"{r:.1f} -> {a:.1f}-{b:.1f}" for r, a, b in parts)
+            + " (the code may have moved each cut a little)", f"look at {out}"]
 
 
 def report(reels: dict[Path, float], sheet: Path, src: Path | None = None, ends: dict | None = None, frames: int = 14, w: int = 144, h: int = 256) -> list[str]:

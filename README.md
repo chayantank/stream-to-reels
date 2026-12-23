@@ -7,7 +7,8 @@ somebody talking over it, into vertical reels for Shorts, Reels and TikTok.
     /reels /path/to/my-recording.mp4
 
 That is all you type. Claude reads what was said, looks at the footage, chooses the moments, and checks the
-finished reels. Cutting, captions and rendering run on your own computer.
+finished reels. A second Claude then reviews them as a strict stranger: weak reels are dropped, so a quiet stream
+may give only one or two. Cutting, captions and rendering run on your own computer.
 
 **Expect good first drafts, not finished posts.** In our tests with independent reviews, most reels needed a small fix and
 some were not worth posting. Ask for changes in plain words ("end reel 2 after the jump").

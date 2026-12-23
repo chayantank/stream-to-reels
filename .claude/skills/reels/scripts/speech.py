@@ -153,7 +153,12 @@ def whole_phrases(segments: list, spoken: list[list[list]], reach: float = 1.5) 
             first, last = words[0][1], words[-1][2]
             if first < s0 < last:
                 cut = next((w for w in words if w[1] < s0 < w[2]), None)
-                s = max(first - 0.1, spoken[n - 1][-1][2] if n else 0) if s0 - first <= reach else cut[1] - 0.05 if cut else s0
+                if s0 - first <= reach:
+                    s = max(first - 0.1, spoken[n - 1][-1][2] if n else 0)
+                elif last - s0 <= 1.0 and last + 0.05 < e0:  # the tail of a sentence ("...scooter.") would open the cut: skip past it
+                    s = last + 0.05
+                else:
+                    s = cut[1] - 0.05 if cut else s0
             if first < e0 < last + 0.2:  # leave a breath after the phrase, but not the start of the next one
                 cut = next((w for w in words if w[1] < e0 < w[2]), None)
                 after = spoken[n + 1][0][1] if n + 1 < len(spoken) else last + 0.2

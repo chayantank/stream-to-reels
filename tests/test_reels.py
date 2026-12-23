@@ -581,3 +581,71 @@ def test_a_new_link_gets_time_before_it_is_used(tmp_path, monkeypatch):
             raise RuntimeError("403")
     monkeypatch.setattr(reels, "fetch_part", part)
     assert reels.fetch("https://youtu.be/abcdefghij_", tmp_path, [[1, 2], [5, 6]], tmp_path / "p") == {} and len(made) == 1
+
+
+def test_review_sheet_marks_stream_seconds(tmp_path, monkeypatch):
+    monkeypatch.setattr(reels, "ROOT", tmp_path)
+    r = tmp_path / "RESULTS" / "reels" / "v"
+    r.mkdir(parents=True)
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=180x320:r=10:d=9", r / "a.mp4")
+    (r / "plan.json").write_text(json.dumps({"clips": [{"id": "a", "teaser": [50, 52], "segments": [[10, 13], [20, 24]]}]}))
+    out = reels.review_sheet(r / "a.mp4")
+    assert out[0].startswith("a.mp4 9.0s; reel second -> stream seconds: 0.0 -> 50.0-52.0, 2.0 -> 10.0-13.0, 5.0 -> 20.0-24.0")
+    assert (r / "frames-a.jpg").stat().st_size > 1000
+    (r / "b.mp4").write_bytes((r / "a.mp4").read_bytes())
+    with pytest.raises(RuntimeError, match="not in plan.json"):
+        reels.review_sheet(r / "b.mp4")
+
+
+def test_a_cut_does_not_open_on_the_tail_of_a_sentence():
+    said = [[["Ye", 290.0, 290.3], ["iska", 294.0, 294.4], ["scooter.", 294.45, 295.0]], [["Next", 295.6, 296.0], ["one", 296.0, 296.3]]]
+    assert speech.whole_phrases([[294.5, 297.5]], said)[0][0] == 295.05
+    assert speech.whole_phrases([[290.5, 297.5]], said)[0][0] == 289.9
+
+
+def test_a_caption_does_not_start_with_hai():
+    starts = [100.08, 100.4, 100.52, 100.76, 100.92, 101.02, 101.28, 101.96]
+    words = [[w, a, b] for w, a, b in zip("paani kyon aa raha hai is ghar mein?".split(), starts, starts[1:] + [102.4])]
+    assert all(c[0][0] != "hai" for c in chunk(words))
+
+
+def test_a_short_word_still_lights_up():
+    words = [["main", 1.0, 1.05], ["bhi", 1.05, 1.4], ["aaya", 1.4, 1.9]]
+    lit = [l for l in ass_text(words, "hook").splitlines() if l.startswith("Dialogue: 0")]
+    assert any(reels.YELLOW + "main" in l for l in lit) and len(lit) == 3
+
+
+def test_a_caption_breaks_at_the_comma():
+    t = [0.0, 0.2, 0.4, 0.9, 1.0, 1.1, 1.2, 1.5]
+    words = [[w, a, b] for w, a, b in zip("That was close, that was a close call".split(), t, t[1:] + [1.9])]
+    pieces = [" ".join(w[0] for w in c) for c in chunk(words)]
+    assert pieces[0] == "That was close," and " ".join(pieces[1:]) == "that was a close call"
+
+
+def test_black_frames_at_a_cut_are_trimmed(tmp_path):
+    src = tmp_path / "s.mp4"
+    ffmpeg("-f", "lavfi", "-i", "color=0x303030:s=320x180:r=30:d=6", "-vf", "drawbox=c=black:t=fill:enable='gte(t,4.9)'", src)
+    (s, e), = reels.dark_edges(src, [[1.0, 5.0]])
+    assert s == 1.0 and 4.85 < e < 4.95
+    assert reels.dark_edges(src, [[1.0, 3.0]]) == [[1.0, 3.0]]
+
+
+@pytest.mark.parametrize("text, bad", [("You hit me I hit you sorry", "I"), ("Milega gold toh hi toh rukunga", "hi")])
+def test_a_caption_does_not_strand_a_small_word(text, bad):
+    t = [round(0.25 * i, 2) for i in range(len(text.split()))]
+    words = [[w, a, a + 0.22] for w, a in zip(text.split(), t)]
+    pieces = chunk(words)
+    assert len(pieces) > 1 and all(c[-1][0] != bad for c in pieces[:-1]) and all(c[0][0] != bad for c in pieces[1:] if bad == "hi")
+
+
+def test_download_bar_starts_once(monkeypatch, capsys):
+    class Fake:
+        def __init__(self, *a, **kw):
+            self.stdout = iter([f"@avc1 {p}%\n" for p in (0.1, 5, 30, 55, 80, 100)])
+
+        def wait(self):
+            return 0
+    monkeypatch.setattr(scout.subprocess, "Popen", Fake)
+    scout.ask_youtube("x", show=True)
+    said = capsys.readouterr()
+    assert (said.out + said.err).count("video [----------] 0%") == 1
