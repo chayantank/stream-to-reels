@@ -62,7 +62,7 @@ downloads for a while, wait a few hours: the tool never uses your cookies or a p
 ## Limits
 
 - Watch every reel before you post it. Claude cannot hear, so check captions and music yourself.
-- Tested on a Mac with Apple silicon only. Windows and Linux are **not tested yet**; on Linux the caption font will look different.
+- Tested on a Mac with Apple silicon only. The automatic tests also run on Windows, but nobody has made a whole reel there yet. **Linux does not work yet**: the video tool installed there cannot draw text.
 - Tested in English and Hinglish (Hindi speech written in roman letters). Other languages may work badly or not at all.
 - The voice check was tuned on very few streamers. If it picks the wrong person, tell Claude who the streamer is.
 - Made for gameplay with somebody talking. Videos that mostly show text or screenshots give poor reels.

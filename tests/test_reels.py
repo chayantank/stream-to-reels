@@ -1,12 +1,17 @@
 """Tests for the reels skill. Run: uv run --no-project --with pytest --with numpy --with imageio-ffmpeg==0.6.0 pytest -q"""
 import json
+import os
+import platform
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parents[1] / ".claude" / "skills" / "reels" / "scripts"))
+SCRIPTS = Path(__file__).parents[1] / ".claude" / "skills" / "reels" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+if platform.system() != "Linux":  # as run.py does
+    os.environ["FONTCONFIG_FILE"] = str(SCRIPTS / "assets" / "fonts.conf")
 import reels  # noqa: E402
 import scout  # noqa: E402
 import speech  # noqa: E402

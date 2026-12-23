@@ -53,7 +53,7 @@ def ffmpeg(*args, **kw) -> subprocess.CompletedProcess:
     except subprocess.TimeoutExpired:
         raise RuntimeError("ffmpeg: no progress for 30 minutes") from None
     if r.returncode:
-        raise RuntimeError("ffmpeg: " + " | ".join(r.stderr.decode("utf-8", "replace").strip().splitlines()[-2:]))
+        raise RuntimeError(f"ffmpeg stopped with code {r.returncode}: " + " | ".join(r.stderr.decode("utf-8", "replace").strip().splitlines()[-2:]))
     return r
 
 
@@ -160,7 +160,8 @@ def cam_picture(src: Path, out: Path, length: float) -> Path:
                     for x in range(100, 1901, 100))
     marks += "".join(f",drawbox=x=0:y={y * 0.625:.0f}:w=1200:h=1:c=yellow@0.45:t=fill,drawtext=text={y}:x=2:y={y * 0.625 + 2:.0f}:fontsize=14:fontcolor=yellow"
                      for y in range(100, 1001, 100))
-    view = f"scale=1200:675,eq=gamma=1.3{marks}"
+    # yuv444p: with the usual yuv420p, drawing on an odd height (675) writes past the picture and crashes ffmpeg on Windows.
+    view = f"scale=1200:675,eq=gamma=1.3,format=yuv444p{marks}"
     ffmpeg("-y", "-ss", f"{length * 0.3:.0f}", "-i", src, "-ss", f"{length * 0.7:.0f}",
            "-i", src, "-filter_complex", f"[0:v]{view}[a];[1:v]{view}[b];[a][b]vstack", "-frames:v", "1", "-q:v", "3",
            out)

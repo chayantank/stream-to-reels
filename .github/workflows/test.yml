@@ -1,0 +1,13 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    # Not Linux: the ffmpeg that comes with imageio-ffmpeg cannot draw text there.
+    # Not macOS: GitHub often has no free machine, and the skill is developed on a Mac.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run --no-project --python 3.12 --with pytest --with numpy --with imageio-ffmpeg==0.6.0 pytest -q
